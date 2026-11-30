@@ -299,27 +299,64 @@ export function mountAdmin(api,role,notify,account={}){
   const more=(shown,total)=>total>shown?el('p',`Showing ${shown} of ${total}.`,'muted'):null;
   function show(r){
    out.replaceChildren();
-   const wh=r.pos.warehouses.map(w=>w.name||w.code||String(w.id)).join(', ')||'none';
-   out.append(el('p',`mPOS: ${r.pos.rows} stock rows from ${r.pos.warehouses.length} warehouse${r.pos.warehouses.length===1?'':'s'} (${wh}) → ${r.pos.stock_codes} SKUs in stock.`));
-   out.append(el('p',r.dry_run?`Matched ${r.matched} website variants: ${r.changed} will change, ${r.unchanged} already correct.`:`Done: ${r.changed} variants updated, ${r.unchanged} already correct.`,r.dry_run?'':'pos-done'));
+   const whs=r.pos.warehouses,counted=whs.filter(w=>w.counted),name=w=>w.name||w.code||String(w.id);
+   out.append(el('p',`mPOS: ${r.pos.rows} stock rows from ${whs.length} warehouse${whs.length===1?'':'s'}. Counted: ${r.pos.warehouse_filter?counted.map(name).join(', ')||'none of the chosen warehouses were found':`all ${whs.length} warehouses added together`} → ${r.pos.stock_codes} items (code + colour) in stock.${r.pos.page_size&&r.pos.page_size<500?` (Read ${r.pos.page_size} rows at a time: mPOS could not send 500 at once.)`:''}`));
+   if(!r.pos.warehouse_filter&&whs.length>1)out.append(el('p','To count only some warehouses (for example the online store), set MPOS_WAREHOUSE_ID in Vercel to their IDs from the list below, separated by commas, then redeploy.','muted'));
+   out.append(section('Warehouses',whs.length,mini(['ID','Code','Name','Stock rows','Counted'],whs.map(w=>[w.id,w.code,w.name,w.rows,w.counted?'Yes':'No']))));
+   if(r.plan)out.append(el('p',`Only the ${r.plan.models} models in the ${r.plan.name} are synced: ${r.plan.website_variants} website variants. Left out: ${r.plan.outside_variants} website variants and ${r.plan.mpos_items_outside} mPOS items of other models.`,'muted'));
+   out.append(el('p',r.dry_run?`Matched ${r.matched} website variants: ${r.changed} will change, ${r.unchanged} already correct.`:`Done: ${r.changed} variants updated, ${r.unchanged} already correct.${r.outside?.hidden?` ${r.outside.hidden} products not in the list hidden (Draft).`:''}`,r.dry_run?'':'pos-done'));
    if(r.pos.blank_codes||r.pos.rounded_quantities||r.variants_without_sku)out.append(el('p',[r.pos.blank_codes?`${r.pos.blank_codes} mPOS rows have no stock code`:'',r.pos.rounded_quantities?`${r.pos.rounded_quantities} quantities were negative or fractional and were rounded down (never below 0)`:'',r.variants_without_sku?`${r.variants_without_sku} website variants have no SKU and were skipped`:''].filter(Boolean).join(' · ')+'.','muted'));
-   out.append(section(r.dry_run?'Will change':'Changed',r.changed,mini(['Product','Variant','SKU','Now','After','Held by unpaid orders'],r.changes.map(c=>[c.product_title,c.variant,c.sku,c.before,c.after,c.held||''])),r.dry_run));
+   out.append(section(r.dry_run?'Will change':'Changed',r.changed,mini(['Product','Variant','SKU','mPOS item','Now','After','Held by unpaid orders'],r.changes.map(c=>[c.product_title,c.variant,c.sku,c.stock_code?[c.stock_code,c.colour].filter(Boolean).join(' · '):'not in mPOS',c.before,c.after,c.held||''])),r.dry_run));
    const extra=more(r.changes.length,r.changed);if(extra)out.append(extra);
    const siteBody=el('div');siteBody.append(el('p','Selling variants whose SKU is not in the mPOS in-stock list: sold out in mPOS, or the SKU is written differently.','muted'),mini(['Product','Variant','SKU','Website stock'],r.site_only.items.map(v=>[v.product_title,v.variant,v.sku,v.inventory])));
    out.append(section('On the website, not in mPOS',r.site_only.total,siteBody));
-   const posBody=el('div');posBody.append(mini(['mPOS stock code','Description','Colour','Available'],r.pos_only.items.map(p=>[p.stock_code,p.description,p.colour,p.qty])));const pm=more(r.pos_only.items.length,r.pos_only.total);if(pm)posBody.append(pm);
+   const posBody=el('div');posBody.append(mini(['mPOS stock code','Colour','Size','Description','Available'],r.pos_only.items.map(p=>[p.stock_code,p.colour,p.size,p.description,p.qty])));const pm=more(r.pos_only.items.length,r.pos_only.total);if(pm)posBody.append(pm);
    out.append(section('In mPOS, not on the website',r.pos_only.total,posBody));
-   if(r.fuzzy.length)out.append(section('Matched ignoring spaces and dashes',r.fuzzy.length,mini(['Website SKU','mPOS stock code','Product'],r.fuzzy.map(f=>[f.sku,f.stock_code,f.product_title]))));
+   const mBody=el('div');mBody.append(el('p','How each website SKU was matched: mPOS stock code without its category prefix (BAG-, ACC-…) plus colour and size, ignoring spaces and dashes.','muted'),mini(['Website SKU','Product','Variant','mPOS stock code','Colour','Size','mPOS available','Matched by'],r.matches.map(m=>[m.sku,m.product_title,m.variant,m.stock_code,m.colour,m.size,m.qty,m.how])));const mm=more(r.matches.length,r.matched);if(mm)mBody.append(mm);
+   out.append(section('Matched',r.matched,mBody));
    if(r.ambiguous.length)out.append(section('Skipped: could match more than one item',r.ambiguous.length,mini(['SKUs','Reason'],r.ambiguous.map(a=>[a.sku,a.reason])),true));
+   if(r.plan){
+    const pBody=el('div');pBody.append(el('p','Models in the list with no product on the website. Add them as products to sell them online.','muted'),mini(['Model','Category','Type','Price','mPOS available'],r.plan_missing.items.map(p=>[p.model,p.category,p.type,p.price,p.mpos_available])));
+    out.append(section('In the list, not on the website',r.plan_missing.total,pBody));
+    const oBody=el('div');oBody.append(el('p','Website products with no SKU from the list. Hiding sets them to Draft: customers no longer see them; nothing is deleted and each can be made Active again.','muted'),mini(['Product','Status','SKUs'],r.outside.items.map(p=>[p.title,p.status,p.skus])));const om=more(r.outside.items.length,r.outside.total);if(om)oBody.append(om);
+    out.append(section('On the website, not in the list',r.outside.total,oBody));
+   }
    if(r.dry_run){
-    const zero=el('input');zero.type='checkbox';zero.id='pos-zero-missing';const zl=el('label',` Also set the ${r.site_only.total} website variants not in the mPOS list to 0 (out of stock)`);zl.prepend(zero);zl.className='checkbox-line';
+    const zero=el('input');zero.type='checkbox';zero.id='pos-zero-missing';const zl=el('label',` Also set the ${r.site_only.total} listed website variants not in mPOS to 0 (out of stock)`);zl.prepend(zero);zl.className='checkbox-line';
     if(r.site_only.total)out.append(zl);
-    const apply=button('Apply to website stock',async()=>{const z=zero.checked;if(!window.confirm(`Update website stock from mPOS${z?` and set ${r.site_only.total} missing variants to 0`:''}?`))return;const res=await api('inventory/pos-sync',{zero_missing:z},'POST');notify(`Stock synced from POS: ${res.changed} variants updated.`);await render();const card=root.querySelector('.pos-sync');if(card)card.__show?.(res);});
+    const hide=el('input');hide.type='checkbox';hide.id='pos-hide-outside';const hl=el('label',` Hide the ${r.outside?.active??0} active website products not in the list (set to Draft)`);hl.prepend(hide);hl.className='checkbox-line';
+    if(r.outside?.active)out.append(hl);
+    const apply=button('Apply to website stock',async()=>{const z=zero.checked,hd=hide.checked;if(!window.confirm(`Update website stock from mPOS${z?` and set ${r.site_only.total} missing variants to 0`:''}${hd?` and hide ${r.outside.active} products not in the list`:''}?`))return;const res=await api('inventory/pos-sync',{zero_missing:z,hide_outside:hd,rows:read.rows,pages:read.pages,page_size:read.page_size},'POST');notify(`Stock synced from POS: ${res.changed} variants updated.${res.outside?.hidden?` ${res.outside.hidden} products hidden.`:''}`);await render();const card=root.querySelector('.pos-sync');if(card)card.__show?.(res);});
     apply.className='primary';out.append(apply);
    }
   }
   box.__show=show;
-  box.append(button('Check POS stock',async()=>{out.replaceChildren(el('p','Reading stock from mPOS…','muted'));try{show(await api('inventory/pos-sync',{dry_run:true},'POST'));}catch(e){out.replaceChildren(el('p',e.message,'error'));throw e;}}),out);
+  // mPOS is read one page per request (each request has its own time limit). 500 rows a page first;
+  // if any 500-row page fails, everything is read again at 100. Apply uses exactly the rows checked.
+  let read=null;
+  async function readAll(say){
+   let first=null;
+   for(const size of [500,100]){
+    try{
+     const rows=new Map();let total=null,page=1;
+     for(;;page++){
+      if(page>500)throw Error('mPOS has too many pages. Nothing was changed.');
+      say(`Reading stock from mPOS… page ${page}${total!=null?` of ${Math.max(1,Math.ceil(total/size))}`:''} (${rows.size}${total!=null?` of ${total}`:''} rows, ${size} per page)`);
+      const r=await api('inventory/pos-sync',{step:'read',page,page_size:size},'POST');
+      if(r.total_count!=null)total=r.total_count;
+      r.items.forEach((item,i)=>rows.set(item.i!=null?'id:'+item.i:`p${page}:${i}`,item));
+      if(!r.items.length||(total!=null?rows.size>=total:r.items.length<r.page_size))break;
+     }
+     if(total!=null&&rows.size!==total)throw Error(`mPOS paging returned ${rows.size} of ${total} stock rows. Nothing was changed.`);
+     return {rows:[...rows.values()],pages:page,page_size:size};
+    }catch(e){if(size===500){first=e.message;continue;}throw Error(`${e.message}${first?` (500 rows per page also failed: ${first})`:''}`);}
+   }
+  }
+  box.append(button('Check POS stock',async()=>{
+   const say=t=>out.replaceChildren(el('p',t,'muted'));
+   try{read=await readAll(say);say(`Read ${read.rows.length} stock rows from mPOS. Matching to website SKUs…`);show(await api('inventory/pos-sync',{dry_run:true,rows:read.rows,pages:read.pages,page_size:read.page_size},'POST'));}
+   catch(e){out.replaceChildren(el('p',e.message,'error'));throw e;}
+  }),out);
   return box;
  }
  async function inventoryView(ticket){
