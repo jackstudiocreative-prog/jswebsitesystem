@@ -10,3 +10,5 @@
 .jt-preview-bar button{border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;border-radius:6px;padding:4px 12px;font:inherit;cursor:pointer}
 .jt-preview-bar button:hover{background:rgba(255,255,255,.12)}
 .lq-form-note{margin:12px 0 0;padding:10px 14px;background:#f1ece0;border-left:3px solid #c4823a;font-size:13px;color:#4a3f33}
+/* Showcase mode: no bag or checkout anywhere, also for anything a section script adds later. */
+body[data-store-mode=showcase] [data-cart-count],body[data-store-mode=showcase] .jh-cart,body[data-store-mode=showcase] [data-add-to-cart],body[data-store-mode=showcase] .js-bag-link{display:none!important}

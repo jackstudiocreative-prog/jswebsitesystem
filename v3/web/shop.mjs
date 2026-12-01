@@ -20,8 +20,11 @@ function canonical(path){let l=document.head.querySelector('link[rel=canonical]'
 // Pages share the live theme's header and footer (as on the theme's own pages) when a theme is live.
 // The frame is mounted before the first content is shown, so nothing moves under the visitor's pointer.
 const framePromise=siteData('_frame').catch(()=>null);let framed=null;
+// Store mode of the live theme ("showcase": marketing only, purchases at JS Membership).
+const storePromise=framePromise.then(f=>f?.store??{mode:'shop'});let store={mode:'shop'};
 async function page(title,...kids){
  if(framed===null){framed=false;const frame=await framePromise;if(frame){framed=true;await mountSite(frame,root);}}
+ store=await storePromise;if(store.mode==='showcase')document.querySelector('.js-bag-link')?.remove();
  document.title=`${title} | Jack Studio`;root.replaceChildren(h('section',{class:'store-section'},h('div',{class:'store-section-inner js-shop'},...kids)));
  updateBadges();}
 const notice=(text,kind='')=>h('p',{class:'js-notice '+kind,role:kind==='error'?'alert':'status'},text);
@@ -40,6 +43,7 @@ function productCard(p){
   h('span',{class:'js-card-price'},p.compare_at_minor?h('s',{class:'js-compare'},price(p.compare_at_minor)):null,' ',(p.price_min!==p.price_max?'From ':'')+price(p.price_min)));
 }
 async function product(handle){
+ store=await storePromise;const showcase=store.mode==='showcase';
  let data;try{data=await api('products/'+handle);}catch(e){return notFound('Product not found','This product is not available right now.');}
  const p=data.product,names=p.option_names??[];const chosen=names.map((_,i)=>p.variants.find(v=>v.available)?.option_values[i]??p.variants[0]?.option_values[i]);
  const images=p.images??[],eng=p.engraving;
@@ -60,7 +64,7 @@ async function product(handle){
  const update=()=>{const v=current();
   priceEl.replaceChildren(v?.compare_at_minor?h('s',{class:'js-compare'},price(v.compare_at_minor)):'',v?.compare_at_minor?' ':'',v?price(v.price_minor):'Unavailable');
   stock.textContent=!v?'This combination is not available.':!v.available?'Sold out':v.low?'Only a few left':'In stock';
-  add.disabled=!v||!v.available;add.textContent=v&&!v.available?'Sold out':'Add to bag';
+  if(!showcase){add.disabled=!v||!v.available;add.textContent=v&&!v.available?'Sold out':'Add to bag';}
   if(engBox)engBox.hidden=!offers(v);if(engCount)engCount.textContent=`${engInput.value.length}/${eng.max_length}`;
   if(v?.image_id)show(v.image_id);};
  const pickers=names.map((name,i)=>{const values=[...new Set(p.variants.map(v=>v.option_values[i]))];const s=h('select',{id:'opt'+i,onchange:e=>{chosen[i]=e.target.value;update();}},...values.map(v=>h('option',{value:v,selected:v===chosen[i]},v)));return h('label',{},name,s);});
@@ -74,8 +78,17 @@ async function product(handle){
  const summary=plainText(p.description);meta('description',summary);meta('og:title',p.title,'property');meta('og:description',summary,'property');meta('og:type','product','property');if(images[0])meta('og:image',location.origin+images[0].url,'property');canonical('/products/'+p.handle);
  const crumbs=h('nav',{class:'js-breadcrumbs','aria-label':'Breadcrumb'},h('a',{href:'/'},'Home'),' / ',p.collections?.[0]?h('a',{href:'/collections/'+p.collections[0].handle},p.collections[0].title):h('a',{href:'/collections/all'},'All products'),' / ',h('span',{'aria-current':'page'},p.title));
  const description=h('div',{class:'js-description js-rich'});description.append(richText(p.description));
- await page(p.title,crumbs,h('div',{class:'js-product'},h('div',{class:'js-gallery'},main,thumbs.length?h('div',{class:'js-thumbs'},...thumbs):null),h('div',{class:'js-product-copy'},h('p',{class:'js-eyebrow'},'JACK STUDIO'),h('h1',{class:'js-product-title'},p.title),priceEl,stock,...pickers,engBox,h('label',{},'Quantity',qty),add,msg,policyLinks(),description)));
+ await page(p.title,crumbs,h('div',{class:'js-product'},h('div',{class:'js-gallery'},main,thumbs.length?h('div',{class:'js-thumbs'},...thumbs):null),h('div',{class:'js-product-copy'},h('p',{class:'js-eyebrow'},'JACK STUDIO'),h('h1',{class:'js-product-title'},p.title),priceEl,stock,...pickers,...(showcase?[buyLink(p)]:[engBox,h('label',{},'Quantity',qty),add,msg,policyLinks()]),description)));
  show(null);update();
+}
+// Showcase mode: one button to the buy link (Jack Studio Club) and a WhatsApp enquiry.
+const buyLink=p=>h('div',{class:'js-buy'},
+ h('a',{class:'store-button js-add',href:store.buy_link,target:'_blank',rel:'noopener'},store.buy_label),
+ h('p',{class:'js-fine'},'Or ',h('a',{href:'https://wa.me/601112015288?text='+encodeURIComponent('Hi Jack Studio, I am interested in '+p.title),target:'_blank',rel:'noopener'},'ask us on WhatsApp'),'.'));
+// Shop-only pages in showcase mode send visitors to the buy link instead.
+async function shopClosed(){
+ await page('Shop at Jack Studio Club',h('h1',{},'Shop at Jack Studio Club'),h('p',{},'Purchases, member points and rewards are now handled in Jack Studio Club.'),
+  h('div',{class:'js-actions'},h('a',{class:'store-button',href:store.buy_link},store.buy_label),h('a',{class:'store-button js-secondary',href:'/collections/all'},'Browse the collection')));
 }
 const policyLinks=()=>h('p',{class:'js-policies'},'Delivery and returns: ',h('a',{href:'/pages/shipping-policy'},'Shipping policy'),' · ',h('a',{href:'/pages/refund-policy'},'Refund policy'));
 const SORT_LABELS={featured:'Featured',newest:'Newest','price-asc':'Price, low to high','price-desc':'Price, high to low','title-asc':'Alphabetically, A–Z','title-desc':'Alphabetically, Z–A'};
@@ -227,4 +240,5 @@ async function mock(){
 updateBadges();
 const path=location.pathname.replace(/\/+$/,'');
 const route=path.match(/^\/products\/([a-z0-9-]+)$/)?.[1],coll=path==='/collections'?'all':path.match(/^\/collections\/([a-z0-9-]+)$/)?.[1];
-(route?product(route):coll?collection(coll):path==='/cart'?cart():path==='/checkout'?checkout():path.startsWith('/order')?order(path.split('/')[2]):path==='/pay/mock'?mock():path==='/search'?search():path==='/pages/wishlist'||path==='/wishlist'?wishlist():notFound()).catch(e=>page('Error',notice(e.message||'Something went wrong.','error')));
+const shopOnly=path==='/cart'||path==='/checkout'||path.startsWith('/order')||path==='/pay/mock';
+(shopOnly?storePromise.then(s=>{store=s;return s.mode==='showcase'?shopClosed():path==='/cart'?cart():path==='/checkout'?checkout():path==='/pay/mock'?mock():order(path.split('/')[2]);}):route?product(route):coll?collection(coll):path==='/search'?search():path==='/pages/wishlist'||path==='/wishlist'?wishlist():notFound()).catch(e=>page('Error',notice(e.message||'Something went wrong.','error')));
