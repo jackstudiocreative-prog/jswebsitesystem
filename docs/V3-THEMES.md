@@ -119,7 +119,9 @@ The home-page section shows it inside the page (no new page): the cover image sh
 starts loading as soon as the rest of the page has loaded (or when visitors get within two screens), and
 its render loop pauses while it is scrolled out of view. The old GitHub Pages link maps to `/showroom/`;
 any other link keeps the cover-and-link behaviour. Re-run the script after changing the showroom repo.
-`/showroom/*` may be framed by this site only (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`).
+`/showroom/*` may be framed by this site and by the Shopify store (jackstudio.com.my, its theme editor and previews) via
+`frame-ancestors`, so the Shopify home page can show this optimised copy (about 5.6 MB) instead of the GitHub Pages
+original (about 47 MB): set the Shopify Virtual Showroom section's Showroom URL to `https://shop.jackstudio.com.my/showroom/`.
 
 ## Other pages from the Shopify theme (Liquid)
 
