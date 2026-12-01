@@ -186,13 +186,20 @@ export async function previewThemePages(db,input,cloud){
  const pages={};for(const slug of input.page!=null?slugs:[...slugs,'_frame'])pages[slug]=await pageHtml(db,clean,slug,cloud);
  return {pages,expiresIn:300};
 }
-// Section scripts for a page (?s=type:id,…). They only depend on the section id, so the file is cacheable
-// and works for unsaved previews too.
-export async function themeScripts(spec){
+// Section scripts for a page (?s=type:id,…). A script can depend on the section's settings and blocks
+// (the hero's slider script is only output with 2+ slides and reads the autoplay setting), so with
+// ?p=<page> the live theme's own sections are used; otherwise (unsaved previews) empty settings.
+export async function themeScripts(spec,db=null,slug=null){
  const list=String(spec??'').split(',').filter(Boolean);
  if(list.length>40||list.some(x=>!/^[a-z0-9_-]{1,80}:[A-Za-z0-9_-]{1,80}$/.test(x)||!SECTION_SCHEMAS[x.split(':')[0]]))throw new HttpError(400,'Invalid sections');
+ const live={};
+ if(db&&slug&&(SITE_PAGES.includes(slug)||slug==='_frame')){
+  const theme=(await db.query('SELECT content FROM themes WHERE is_live AND NOT archived')).rows[0];
+  if(theme){const c=content(theme.content);for(const t of [templateFor(c,'header'),slug==='_frame'?null:templateFor(c,slug),templateFor(c,'footer')])if(t)Object.assign(live,t.sections);}
+ }
  const none={query:async()=>({rows:[]})},scripts=[];
- for(const x of list){const [type,id]=x.split(':');scripts.push(...(await renderPage(none,'scripts',{order:[id],sections:{[id]:{type,settings:{},blocks:{},block_order:[]}}})).scripts);}
+ for(const x of list){const [type,id]=x.split(':');const section=live[id]?.type===type?live[id]:{type,settings:{},blocks:{},block_order:[]};
+  scripts.push(...(await renderPage(none,'scripts',{order:[id],sections:{[id]:section}})).scripts);}
  return scriptBundle(scripts);
 }
 // Public, unauthenticated: the live theme only. Images use checked public derivatives

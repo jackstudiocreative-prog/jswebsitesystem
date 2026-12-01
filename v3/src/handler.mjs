@@ -75,7 +75,7 @@ export function handler(pool,verify,options={}){return async(req,res)=>{
   // Public live theme (no staff token): header, home page sections and footer of the published theme only.
   const themePage=path.match(/^\/api\/v3\/storefront\/theme\/pages\/([a-z0-9_-]{1,100})$/);
   if(themePage){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicThemePage(db,themePage[1]);res.setHeader('Cache-Control',STOREFRONT_CACHE);res.end(JSON.stringify(data));return;}
-  if(path==='/api/v3/storefront/theme/scripts.js'){if(req.method!=='GET')throw new HttpError(405,'Method not available');const js=await themeScripts(url.searchParams.get('s'));res.setHeader('Content-Type','text/javascript; charset=utf-8');res.setHeader('Cache-Control','public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');res.end(js);return;}
+  if(path==='/api/v3/storefront/theme/scripts.js'){if(req.method!=='GET')throw new HttpError(405,'Method not available');const page=url.searchParams.get('p');if(page)db=await pool.connect();const js=await themeScripts(url.searchParams.get('s'),page?db:null,page);res.setHeader('Content-Type','text/javascript; charset=utf-8');res.setHeader('Cache-Control','public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');res.end(js);return;}
   if(path==='/api/v3/storefront/theme'){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicTheme(db);res.setHeader('Cache-Control',STOREFRONT_CACHE);res.end(JSON.stringify(data));return;}
   // Public product/page images: publication-checked redirect to a fixed-width derivative (src/public-media.mjs).
   const pubMedia=path.match(/^\/api\/v3\/storefront\/media\/([1-9]\d{0,17})$/);
