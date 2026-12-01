@@ -45,15 +45,21 @@ export async function loadContext(db,refs,{mediaUrl=null,publicImages=false}={})
  const collections=new Map();
  if(refs.collections.size){
   const cs=(await db.query("SELECT id,title,slug,description FROM collections WHERE status='active' AND slug = ANY($1::text[])",[[...refs.collections]])).rows;
-  for(const c of cs){
-   // to_jsonb keeps this working before migration 010 (tags, compare-at prices).
-   const ps=(await db.query(`SELECT p.id,p.title,p.handle,p.price_minor,p.featured_media_id,p.option_names,coalesce(to_jsonb(p)->'tags','[]'::jsonb) AS tags,
+  // Shopify's collections.all is every active product; used when the store has no 'all' collection.
+  const SELECT=`SELECT p.id,p.title,p.handle,p.price_minor,p.featured_media_id,p.option_names,coalesce(to_jsonb(p)->'tags','[]'::jsonb) AS tags,
      (SELECT coalesce(sum(v.inventory),0) FROM product_variants v WHERE v.product_id=p.id AND v.active)>0 AS available,
      (SELECT (to_jsonb(v)->>'compare_at_minor')::int FROM product_variants v WHERE v.product_id=p.id AND v.active ORDER BY v.price_minor,v.position,v.id LIMIT 1) AS compare_at,
      (SELECT array_agg(pm.media_id ORDER BY pm.position) FROM product_media pm WHERE pm.product_id=p.id) AS media_ids,
      (SELECT coalesce(json_agg(json_build_object('id',v.id::text,'options',v.option_values,'price',v.price_minor,'available',v.inventory>0,'media_id',v.media_id::text) ORDER BY v.position,v.id),'[]'::json) FROM product_variants v WHERE v.product_id=p.id AND v.active) AS variants
-    FROM products p JOIN product_collections pc ON pc.product_id=p.id WHERE pc.collection_id=$1 AND p.status='active' ORDER BY (to_jsonb(pc)->>'position')::int NULLS LAST,p.id DESC LIMIT 250`,[c.id])).rows;
+    `;
+  for(const c of cs){
+   // to_jsonb keeps this working before migration 010 (tags, compare-at prices).
+   const ps=(await db.query(`${SELECT}FROM products p JOIN product_collections pc ON pc.product_id=p.id WHERE pc.collection_id=$1 AND p.status='active' ORDER BY (to_jsonb(pc)->>'position')::int NULLS LAST,p.id DESC LIMIT 250`,[c.id])).rows;
    collections.set(c.slug,{...c,products:ps});
+  }
+  if(refs.collections.has('all')&&!collections.has('all')){
+   const ps=(await db.query(`${SELECT}FROM products p WHERE p.status='active' ORDER BY p.id DESC LIMIT 250`)).rows;
+   collections.set('all',{id:0,title:'All Products',slug:'all',description:'',products:ps});
   }
   // Product images in one query.
   const mids=[...new Set([...collections.values()].flatMap(c=>c.products.flatMap(p=>[...(p.media_ids??[]),p.featured_media_id,...(Array.isArray(p.variants)?p.variants.map(v=>v.media_id):[])].filter(Boolean).map(String))))];

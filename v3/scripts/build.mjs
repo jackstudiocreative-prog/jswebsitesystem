@@ -28,6 +28,6 @@ if(url&&new URL(url).protocol!=='https:')throw Error('HTTPS Supabase URL require
 if(key&&!key.startsWith('sb_publishable_'))throw Error('Only a Supabase publishable key may enter the browser build');
 await writeFile(new URL('public/auth-config.json',root),JSON.stringify({url,key}));
 await build({entryPoints:[new URL('admin/app.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,format:'esm',platform:'browser',outfile:new URL('public/admin.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
-await build({entryPoints:[new URL('web/page.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,format:'esm',platform:'browser',outfile:new URL('public/page.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
-await build({entryPoints:[new URL('web/home.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,format:'esm',platform:'browser',outfile:new URL('public/home.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
-await build({entryPoints:[new URL('web/shop.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,format:'esm',platform:'browser',outfile:new URL('public/shop.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
+await build({entryPoints:[new URL('web/page.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,minify:true,format:'esm',platform:'browser',outfile:new URL('public/page.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
+await build({entryPoints:[new URL('web/home.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,minify:true,format:'esm',platform:'browser',outfile:new URL('public/home.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});
+await build({entryPoints:[new URL('web/shop.mjs',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')],bundle:true,minify:true,format:'esm',platform:'browser',outfile:new URL('public/shop.js',root).pathname.replace(/^\/([A-Za-z]:)/,'$1')});

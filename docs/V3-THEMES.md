@@ -90,7 +90,7 @@ drop-down menu, tabs, mobile drawer, axe and CSP checks).
 
 Media Library → **Import from Shopify** copies the Shopify image library into the private Cloudinary
 media library, four images per request, while the admin tab stays open. The list is the committed
-manifest `v3/src/shopify-media.mjs` (1,987 images: every product image from the products export plus
+manifest `v3/src/shopify-media.mjs` (1,991 images: every product image from the products export plus
 every collection, theme and content image the Shopify site uses). The endpoint only accepts paths from
 that manifest, so it cannot be used to fetch arbitrary URLs.
 
@@ -168,3 +168,18 @@ off; duplicate Shopify SKUs are left empty. Stock comes from a dated snapshot (`
 16 Nov 2026) and is only used for newly created variants; V3's stock ledger is the record afterwards.
 Needs migration `010_product_tags.sql` (`products.tags`, `product_variants.compare_at_minor`). The theme's
 series shelves (tags `cat-bag`, `cat-wallet`, …) and Best Seller tabs read these products.
+
+## Christmas v2 (Dec 2026) and page speed
+
+The Liquid theme now follows the Shopify theme "Website design 2026 - Christmas v2": the Christmas hero
+slide (`hero-banner` + `hb-slide`), the sidebar Product Collection page (`collection-main`, which falls back
+to a virtual `collections.all` of every active product when no `all` collection exists), and the updated
+brand story, contact, our services, footer, virtual showroom and series sections. The two Christmas hero
+images and two About Us images were added to the Shopify media manifest: run **Media Library → Import from
+Shopify** once so they show. The sections were merged by hand into the generated files (the
+`jackstudiocreative-prog/website` export is older), keeping the V3 brand colours in `jack-studio-1to1.css`.
+
+Speed: public theme and page responses use `stale-while-revalidate`, so the CDN answers at once and
+refreshes in the background (edits still appear within about a minute); the theme stylesheets load with
+the HTML, the home data request starts with the HTML (`preload`), theme scripts download in parallel,
+storefront bundles are minified, and theme assets are browser-cached.

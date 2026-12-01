@@ -72,13 +72,13 @@ function jsInitWishlistButtons(){
 /* ============================================================
    ADD TO CART (Shopify AJAX Cart API)
    ============================================================ */
-function jsAddToCart(variantId, qty, btn){
+function jsAddToCart(variantId, qty, btn, properties){
   qty = qty || 1;
   if(btn){ btn.disabled = true; btn.dataset.origText = btn.textContent; btn.textContent = 'Adding...'; }
   fetch('/cart/add.js', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items: [{ id: variantId, quantity: qty }] })
+    body: JSON.stringify({ items: [properties && Object.keys(properties).length ? { id: variantId, quantity: qty, properties: properties } : { id: variantId, quantity: qty }] })
   })
   .then(function(res){
     if(!res.ok) throw new Error('Add to cart failed');
@@ -108,7 +108,9 @@ function jsInitAddToCartButtons(){
       e.preventDefault();
       var variantId = btn.getAttribute('data-add-to-cart');
       var qty = parseInt(btn.getAttribute('data-qty') || '1', 10);
-      jsAddToCart(variantId, qty, btn);
+      var props = null;
+      if(typeof btn.jsBeforeAdd === 'function'){ props = btn.jsBeforeAdd(); if(props === false) return; }
+      jsAddToCart(variantId, qty, btn, props);
     });
   });
 }
