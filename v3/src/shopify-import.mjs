@@ -11,6 +11,11 @@ export const IMPORT_BATCH=4;
 export const shopifyKey=path=>'jackstudio-websitesystem/shopify/'+createHash('sha256').update(path).digest('hex').slice(0,32);
 function label(path){let n=path.split('/').pop();try{n=decodeURIComponent(n);}catch{}return cleanLabel(n);}
 
+// Cloudinary refuses files over its plan limit (10 MB on Free). Such originals are fetched again through
+// the Shopify CDN's resize (2400px wide, plenty for any slot); the media key stays the original path's.
+const tooLarge=e=>/file size too large/i.test(String(e?.error?.message??e?.message??''));
+const importFromShopify=(cloud,path,key)=>cloud.importRemote(SHOPIFY_CDN+path,key).catch(e=>{if(!tooLarge(e))throw e;return cloud.importRemote(SHOPIFY_CDN+path+'?width=2400',key);});
+
 export async function importStatus(db){
  const keys=SHOPIFY_MEDIA.map(shopifyKey);
  const done=new Set((await db.query('SELECT object_key FROM media WHERE object_key = ANY($1::text[])',[keys])).rows.map(r=>r.object_key));
@@ -30,7 +35,7 @@ export async function importShopify(db,actor,input,cloud){
  }
  // Cloudinary downloads from the Shopify CDN itself. The signed upload reply is server-to-server, so it
  // is trusted for verification like the Admin API lookup used by browser uploads (no extra API quota).
- const results=await Promise.all(jobs.map(j=>j.existing?null:cloud.importRemote(SHOPIFY_CDN+j.path,j.key).then(asset=>({asset}),error=>({error}))));
+ const results=await Promise.all(jobs.map(j=>j.existing?null:importFromShopify(cloud,j.path,j.key).then(asset=>({asset}),error=>({error}))));
  const items=[];
  for(const [i,j] of jobs.entries()){
   if(j.existing){items.push({path:j.path,status:'exists',media_id:String(j.existing)});continue;}
@@ -52,7 +57,7 @@ export async function mediaForPath(db,actor,path,cloud){
  if(!SHOPIFY_PATH.test(path))return null;
  const key=shopifyKey(path);await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[key]);
  const found=(await db.query("SELECT id FROM media WHERE object_key=$1 AND state='ready'",[key])).rows[0];if(found)return String(found.id);
- const asset=await cloud.importRemote(SHOPIFY_CDN+path,key);validateAsset(asset,key);
+ const asset=await importFromShopify(cloud,path,key);validateAsset(asset,key);
  const mime=asset.format==='png'?'image/png':asset.format==='webp'?'image/webp':'image/jpeg';
  const row=(await db.query("INSERT INTO media(object_key,mime,bytes,state,created_by,cloudinary_asset_id,version,width,height,format,label) VALUES($1,$2,$3,'ready',$4,$5,$6,$7,$8,$9,$10) RETURNING id",[key,mime,asset.bytes,actor,asset.asset_id,asset.version,asset.width,asset.height,asset.format,label(path)||key.split('/').pop()])).rows[0];
  await db.query("INSERT INTO audit_events(actor,action,entity,entity_id) VALUES($1,'import','media',$2)",[actor,row.id]);

@@ -13,15 +13,15 @@ async function harness(){
  await migrate(sql);await db.query("INSERT INTO staff VALUES ('editor','editor',true),('viewer','viewer',true)");
  await db.query("INSERT INTO media(object_key,mime,bytes,state,created_by,format,label) VALUES ('p/own','image/png',100,'ready','editor','png','own.png')");
  await db.query('SET ROLE jackstudio_api');
- const uploads=[],fail=new Set(),huge=new Set();
+ const uploads=[],fail=new Set(),huge=new Set(),tooBig=new Set();
  const cloud={preview:m=>'https://api.cloudinary.com/private/'+m.id,
-  importRemote:async(url,public_id)=>{uploads.push({url,public_id});if(fail.has(url))throw {error:{message:'Resource not found'}};
+  importRemote:async(url,public_id)=>{uploads.push({url,public_id});if(fail.has(url))throw {error:{message:'Resource not found'}};if(tooBig.has(url))throw {error:{message:'File size too large. Got 12110659. Maximum is 10485760.'}};
    return {public_id,resource_type:'image',type:'authenticated',asset_id:'a'+uploads.length,version:1,format:url.endsWith('.png')?'png':'jpg',bytes:huge.has(url)?20000000:1234,width:1600,height:900};}};
  const pool={connect:async()=>({...sql,release(){}})},server=createServer(handler(pool,async sub=>({sub,aal:'aal2'}),{cloud}));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port+'/api/v3/';
  const request=async(path,method='GET',body,token='editor')=>{const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,body:await r.json()};};
- return {db,request,uploads,fail,huge,close:async()=>{await new Promise(r=>server.close(r));await db.close();}};
+ return {db,request,uploads,fail,huge,tooBig,close:async()=>{await new Promise(r=>server.close(r));await db.close();}};
 }
 
 test('manifest: Shopify CDN paths only, unique, approved raster formats, and covers every theme image',()=>{
@@ -31,6 +31,17 @@ test('manifest: Shopify CDN paths only, unique, approved raster formats, and cov
  const slots=[THEME_IMAGES.header_logo,THEME_IMAGES.footer_logo,THEME_IMAGES.hero,THEME_IMAGES.promise,THEME_IMAGES.stat,THEME_IMAGES.story,...Object.values(THEME_IMAGES.menu),...Object.values(THEME_IMAGES.cards),...Object.values(THEME_IMAGES.outlets)];
  for(const p of slots)assert.ok(SHOPIFY_MEDIA.includes(p),p);
  assert.match(shopifyKey(HERO),/^jackstudio-websitesystem\/shopify\/[0-9a-f]{32}$/);
+});
+
+test('Shopify import: an original over the Cloudinary size limit is fetched again resized, under the original key',async()=>{
+ const h=await harness();
+ try{
+  const big=SHOPIFY_MEDIA.find(p=>p.startsWith('files/')&&p.endsWith('.png'));h.tooBig.add(SHOPIFY_CDN+big);
+  const r=await h.request('media/import','POST',{paths:[big]});assert.equal(r.status,200);
+  assert.equal(r.body.items[0].status,'imported');
+  assert.deepEqual(h.uploads.map(u=>u.url),[SHOPIFY_CDN+big,SHOPIFY_CDN+big+'?width=2400']);
+  assert.ok(h.uploads.every(u=>u.public_id===shopifyKey(big)));
+ }finally{await h.close();}
 });
 
 test('Shopify import: status, batch validation, private import, failures and idempotent re-runs',async()=>{
