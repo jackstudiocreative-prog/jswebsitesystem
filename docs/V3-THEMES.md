@@ -183,3 +183,7 @@ Speed: public theme and page responses use `stale-while-revalidate`, so the CDN 
 refreshes in the background (edits still appear within about a minute); the theme stylesheets load with
 the HTML, the home data request starts with the HTML (`preload`), theme scripts download in parallel,
 storefront bundles are minified, and theme assets are browser-cached.
+
+Region: the API functions run in Singapore (`"regions":["sin1"]` in `v3/vercel.json`), next to the
+Supabase database (Singapore). Running in the default US region (iad1) made every database query cross the
+Pacific, so an uncached page took 3–5 seconds to render.
