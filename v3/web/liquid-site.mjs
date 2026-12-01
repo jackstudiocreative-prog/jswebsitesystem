@@ -36,7 +36,7 @@ export async function mountSite(data,main){
  for(const n of [...document.body.children])if(n!==bar&&n.tagName!=='SCRIPT')n.remove();
  document.body.className='lq-body';document.body.append(head,body,foot);if(bar)document.body.prepend(bar);
  hideMissingLinks(document.body);
- await scripts(['/theme-assets/shopify/runtime.js','/theme-assets/shopify/jack-studio.js',...(data.scripts?.length?['/api/v3/storefront/theme/scripts.js?s='+encodeURIComponent(data.scripts.join(','))]:[])]);
+ await scripts(['/theme-assets/shopify/runtime.js','/theme-assets/shopify/jack-studio.js',...(data.scripts?.length?['/api/v3/storefront/theme/scripts.js?s='+encodeURIComponent(data.scripts.join(','))+(!previewPages()&&data.slug?'&p='+encodeURIComponent(data.slug):'')]:[])]);
  updateBadges();
  // Header/menu scripts are attached: tests and tooling can wait for this.
  document.body.dataset.siteReady='1';

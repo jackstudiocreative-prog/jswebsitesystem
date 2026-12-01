@@ -62,6 +62,12 @@ test('storefront theme pages: live theme only, scripts file, staff previews with
   const story=await h.request('storefront/theme/pages/brand-promise','GET',undefined,null);
   if(story.body.scripts.length){const js=await h.request('storefront/theme/scripts.js?s='+story.body.scripts.join(','),'GET',undefined,null);assert.equal(js.status,200);assert.match(js.type,/javascript/);}
   assert.equal((await h.request('storefront/theme/scripts.js?s=evil:<x>','GET',undefined,null)).status,400);
+  // The home hero has 2 slides (Christmas): its slider script needs the live section's blocks and settings.
+  const home=await h.request('storefront/theme/pages/home','GET',undefined,null);assert.ok(home.body.scripts.includes('hero-banner:hero_1'));
+  const bare=await h.request('storefront/theme/scripts.js?s=hero-banner:hero_1','GET',undefined,null);
+  const live=await h.request('storefront/theme/scripts.js?s=hero-banner:hero_1&p=home','GET',undefined,null);
+  assert.equal(live.status,200);assert.ok(!String(bare.body).includes('var autoplay'));assert.match(String(live.body),/var autoplay=true/);
+  assert.ok(!/<img class="hb-heading-img"/.test(home.body.html),'no empty heading image for slides without one (nil is blank)');
   const detail=(await h.request('themes/'+t.id)).body;
   const prev=await h.request('themes/preview-pages','POST',{content:detail.content,page:'outlets'});assert.equal(prev.status,200);assert.match(prev.body.pages.outlets.html,/https:\/\/api\.cloudinary\.com\/private\/1/,'staff preview shows the imported outlet photo');
   assert.equal((await h.request('themes/preview-pages','POST',{content:detail.content},'viewer')).status,403);

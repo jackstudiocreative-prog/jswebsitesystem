@@ -2,7 +2,7 @@
 // pages keep the exact Shopify design. Section settings come from the theme (editable in the admin theme
 // editor). Inline <script> blocks are split out and served as same-site files (the storefront CSP allows
 // no inline scripts); inline onclick/onchange calls become data attributes run by theme-assets/shopify/runtime.js.
-import {Liquid,Tag} from 'liquidjs';
+import {Liquid,Tag,defaultOperators} from 'liquidjs';
 import {SECTIONS,BLOCKS,SNIPPETS,LOCALE,SETTINGS,OUTLETS,VIDEOS} from './liquid-files.mjs';
 import {SECTION_SCHEMAS,BLOCK_SCHEMAS} from '../shared/liquid-theme.mjs';
 import {shopifyKey} from './shopify-import.mjs';
@@ -125,9 +125,15 @@ class ContentForTag extends Tag{ // {% content_for 'blocks' %}: theme blocks of 
 }
 
 let engine;
+// As on Shopify, nil counts as blank ({% if image != blank %} is false for a missing image); liquidjs alone
+// says nil != blank, which rendered empty <img src=""> for unset image settings.
+const isBlankDrop=v=>v?.constructor?.name==='BlankDrop';
+const isNil=v=>v==null||v?.constructor?.name==='NullDrop';
+const nilBlank=(l,r)=>(isNil(l)&&isBlankDrop(r))||(isNil(r)&&isBlankDrop(l));
+const operators={...defaultOperators,'==':(l,r,...a)=>nilBlank(l,r)||defaultOperators['=='](l,r,...a),'!=':(l,r,...a)=>!nilBlank(l,r)&&defaultOperators['!='](l,r,...a)};
 function liquid(){
  if(engine)return engine;
- engine=new Liquid({templates:SNIPPETS,strictFilters:false,strictVariables:false,ownPropertyOnly:false});
+ engine=new Liquid({templates:SNIPPETS,strictFilters:false,strictVariables:false,ownPropertyOnly:false,operators});
  engine.registerTag('form',FormTag);for(const t of ['paginate','javascript','stylesheet'])engine.registerTag(t,PassTag);engine.registerTag('content_for',ContentForTag);
  engine.registerTag('section',class extends Tag{render(){return '';}});
  const widthArg=args=>{for(const a of args)if(Array.isArray(a)&&a[0]==='width')return a[1];return undefined;};
