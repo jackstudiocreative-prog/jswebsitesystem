@@ -12,7 +12,8 @@ test('staff add the Jack Studio 2026 theme, edit it, publish it and see it on th
  await axe(page,'theme editor');
  // Edit the hero heading (Shopify section settings), then save.
  await page.getByRole('button',{name:'Edit Hero banner'}).click();
- await page.getByLabel('Heading text',{exact:true}).fill(heading);
+ // The section's own heading (the Christmas slide block has a second "Heading text" field).
+ await page.getByLabel('Heading text',{exact:true}).first().fill(heading);
  await expect(page.getByText('Showing your unsaved changes. Save to keep them.')).toBeVisible();
  await expect(page.frameLocator('.theme-preview iframe').getByText(heading)).toBeVisible();
  await page.getByRole('button',{name:'Close settings'}).click();
@@ -50,7 +51,7 @@ test('Preview opens the real storefront with the edited theme; links keep the pr
  const g=guard(page);await page.goto('/admin');await nav(page,'Themes');
  await page.locator('.theme-current').getByRole('button',{name:'Edit theme'}).click();
  await page.getByRole('button',{name:'Edit Hero banner'}).click();
- await page.getByLabel('Heading text',{exact:true}).fill('Unsaved preview heading');
+ await page.getByLabel('Heading text',{exact:true}).first().fill('Unsaved preview heading');
  const [tab]=await Promise.all([context.waitForEvent('page'),page.getByRole('button',{name:'Preview',exact:true}).click()]);
  await expect(tab.getByRole('heading',{level:1,name:'Unsaved preview heading'})).toBeVisible();
  await expect(tab.getByRole('status').filter({hasText:'Previewing theme'})).toBeVisible();

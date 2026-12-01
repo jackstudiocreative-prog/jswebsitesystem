@@ -38,6 +38,12 @@ async function readBody(req,max=65536){
  if(Buffer.byteLength(body)>max)throw new HttpError(413,'Request too large');
  return body.toString('utf8');
 }
+// Public storefront responses are cached at the CDN. stale-while-revalidate lets the CDN answer at once
+// with the last copy while it fetches a fresh one in the background, so visitors do not wait for a cold
+// function, the database and the Liquid render. Theme and page edits still show within about a minute.
+const STOREFRONT_CACHE='public, max-age=30, s-maxage=60, stale-while-revalidate=86400';
+// Catalogue (prices, stock): at most one stale answer, and never older than five minutes beyond the TTL.
+const CATALOG_CACHE='public, max-age=30, s-maxage=60, stale-while-revalidate=300';
 const isJson=req=>req.headers['content-type']?.split(';')[0].trim().toLowerCase()==='application/json';
 function formFields(params){const fields={};for(const [k,v] of params){if(Object.hasOwn(fields,k))throw new HttpError(400,'Duplicate form field');Object.defineProperty(fields,k,{value:v,enumerable:true});}return fields;}
 const clientIp=req=>{const ip=String(req.headers['x-forwarded-for']??'').split(',')[0].trim()||req.socket?.remoteAddress||'';return /^[0-9a-fA-F:.]{3,45}$/.test(ip)?ip:'0.0.0.0';};
@@ -65,12 +71,12 @@ export function handler(pool,verify,options={}){return async(req,res)=>{
   if(path==='/api/v3/storefront'&&req.method==='GET'){db=await pool.connect();res.end(JSON.stringify(await storefrontIndex(db)));return;}
   // Public published pages (no staff token). Drafts, hidden sections and private images are never exposed.
   const published=path.match(/^\/api\/v3\/storefront\/pages\/([^/]{1,100})$/);
-  if(published){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicPage(db,published[1]);res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.end(JSON.stringify(data));return;}
+  if(published){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicPage(db,published[1]);res.setHeader('Cache-Control',STOREFRONT_CACHE);res.end(JSON.stringify(data));return;}
   // Public live theme (no staff token): header, home page sections and footer of the published theme only.
   const themePage=path.match(/^\/api\/v3\/storefront\/theme\/pages\/([a-z0-9_-]{1,100})$/);
-  if(themePage){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicThemePage(db,themePage[1]);res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.end(JSON.stringify(data));return;}
-  if(path==='/api/v3/storefront/theme/scripts.js'){if(req.method!=='GET')throw new HttpError(405,'Method not available');const js=await themeScripts(url.searchParams.get('s'));res.setHeader('Content-Type','text/javascript; charset=utf-8');res.setHeader('Cache-Control','public, max-age=300, s-maxage=3600');res.end(js);return;}
-  if(path==='/api/v3/storefront/theme'){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicTheme(db);res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.end(JSON.stringify(data));return;}
+  if(themePage){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicThemePage(db,themePage[1]);res.setHeader('Cache-Control',STOREFRONT_CACHE);res.end(JSON.stringify(data));return;}
+  if(path==='/api/v3/storefront/theme/scripts.js'){if(req.method!=='GET')throw new HttpError(405,'Method not available');const js=await themeScripts(url.searchParams.get('s'));res.setHeader('Content-Type','text/javascript; charset=utf-8');res.setHeader('Cache-Control','public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');res.end(js);return;}
+  if(path==='/api/v3/storefront/theme'){if(req.method!=='GET')throw new HttpError(405,'Method not available');db=await pool.connect();const data=await publicTheme(db);res.setHeader('Cache-Control',STOREFRONT_CACHE);res.end(JSON.stringify(data));return;}
   // Public product/page images: publication-checked redirect to a fixed-width derivative (src/public-media.mjs).
   const pubMedia=path.match(/^\/api\/v3\/storefront\/media\/([1-9]\d{0,17})$/);
   if(pubMedia){
@@ -78,18 +84,18 @@ export function handler(pool,verify,options={}){return async(req,res)=>{
    db=await pool.connect();
    let cloud=options.cloud;if(!cloud){try{cloud=cloudAdapter();}catch{cloud=null;}}
    const location=await deliverPublicMedia(db,pubMedia[1],url.searchParams.get('w'),cloud);
-   res.statusCode=302;res.setHeader('Location',location);res.setHeader('Cache-Control',`public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}`);res.end('{}');return;
+   res.statusCode=302;res.setHeader('Location',location);res.setHeader('Cache-Control',`public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}, stale-while-revalidate=86400`);res.end('{}');return;
   }
   if(path==='/api/v3/storefront/search'){
    if(req.method!=='GET')throw new HttpError(405,'Method not available');
-   db=await pool.connect();res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.end(JSON.stringify(await storefrontSearch(db,url.searchParams)));return;
+   db=await pool.connect();res.setHeader('Cache-Control',CATALOG_CACHE);res.end(JSON.stringify(await storefrontSearch(db,url.searchParams)));return;
   }
   // Public collection listing: /api/v3/storefront/collections/<handle> ('all' = every listed product).
   const pubCollection=path.match(/^\/api\/v3\/storefront\/collections\/([a-z0-9]+(?:-[a-z0-9]+)*)$/);
   if(pubCollection){
    if(req.method!=='GET')throw new HttpError(405,'Method not available');
    db=await pool.connect();const data=await storefrontCollection(db,pubCollection[1],url.searchParams);
-   res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.end(JSON.stringify(data));return;
+   res.setHeader('Cache-Control',CATALOG_CACHE);res.end(JSON.stringify(data));return;
   }
   // Public storefront commerce: bag pricing, checkout and order status (the order access token stays in
   // the request body, never the URL).
@@ -104,7 +110,7 @@ export function handler(pool,verify,options={}){return async(req,res)=>{
    await db.query('BEGIN');
    const payments=()=>options.payments??paymentAdapter(process.env);
    const result=kind==='product'?await storefrontProduct(db,shop[2]):kind==='shipping-rates'?{rates:await shippingRates(db),currency:'MYR'}:kind==='cart'?await quoteBag(db,input):kind==='checkout'?await checkout(db,input,payments(),clientIp(req)):kind==='status'?await orderStatus(db,shop[3],input):await retryPayment(db,shop[3],input,payments(),clientIp(req));
-   await db.query('COMMIT');if(req.method==='GET')res.setHeader('Cache-Control','public, max-age=30, s-maxage=60');res.statusCode=kind==='checkout'?201:200;res.end(JSON.stringify(result));return;
+   await db.query('COMMIT');if(req.method==='GET')res.setHeader('Cache-Control',CATALOG_CACHE);res.statusCode=kind==='checkout'?201:200;res.end(JSON.stringify(result));return;
   }
   // Gateway messages. Every message is logged; only a verified signature can change a payment.
   const gw=path.match(/^\/api\/v3\/payments\/(eghl|mock)\/(callback|return|complete)$/);
