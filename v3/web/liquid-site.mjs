@@ -23,6 +23,20 @@ function hideMissingLinks(root){
  for(const a of root.querySelectorAll('a[href]')){if(!unsupportedLink(a.getAttribute('href')))continue;
   const item=a.closest('li');const wrap=item&&item.querySelectorAll('a[href]').length===1?item:a;wrap.remove();}
 }
+// Showcase mode (theme setting "Store mode"): the site markets the products; buying happens in JS
+// Membership. Bag, checkout and shipping/refund policy links are removed and add-to-cart buttons become
+// the buy link. Runs before the theme scripts load, so nothing binds to the removed elements.
+const SHOP_ONLY=/^\/(cart|checkout|order)(\/|$|\?)|^\/pages\/(shipping-policy|refund-policy)\/?$/;
+export function applyStoreMode(root,store){
+ if(store?.mode!=='showcase')return;
+ document.body.dataset.storeMode='showcase';
+ for(const a of root.querySelectorAll('a[href]')){let path;try{path=new URL(a.getAttribute('href'),location.origin).pathname;}catch{continue;}
+  if(!SHOP_ONLY.test(path))continue;const item=a.closest('li');(item&&item.querySelectorAll('a[href]').length===1?item:a).remove();}
+ for(const el of root.querySelectorAll('[data-cart-count],.jh-cart,[data-qty-plus],[data-qty-minus]'))el.remove();
+ for(const btn of root.querySelectorAll('[data-add-to-cart]')){const a=document.createElement('a');a.className=btn.className;a.href=store.buy_link;a.target='_blank';a.rel='noopener';a.textContent=store.buy_label;btn.replaceWith(a);}
+ // Product cards inside links keep their link; only the wording changes.
+ for(const el of root.querySelectorAll('span,div'))if(!el.children.length&&/^\s*add to cart\s*$/i.test(el.textContent))el.textContent='View Details';
+}
 export async function mountSite(data,main){
  // Only the Shopify theme's own styles apply (the V3 home styles use the same class names).
  for(const href of main?['/theme.css']:['/theme.css','/styles.css','/page-sections.css'])document.head.querySelector(`link[href="${href}"]`)?.remove();
@@ -35,7 +49,7 @@ export async function mountSite(data,main){
  const foot=document.createElement('div');foot.className='lq-footer';foot.innerHTML=data.footer??'';
  for(const n of [...document.body.children])if(n!==bar&&n.tagName!=='SCRIPT')n.remove();
  document.body.className='lq-body';document.body.append(head,body,foot);if(bar)document.body.prepend(bar);
- hideMissingLinks(document.body);
+ hideMissingLinks(document.body);applyStoreMode(document.body,data.store);
  await scripts(['/theme-assets/shopify/runtime.js','/theme-assets/shopify/jack-studio.js',...(data.scripts?.length?['/api/v3/storefront/theme/scripts.js?s='+encodeURIComponent(data.scripts.join(','))+(!previewPages()&&data.slug?'&p='+encodeURIComponent(data.slug):'')]:[])]);
  updateBadges();
  // Header/menu scripts are attached: tests and tooling can wait for this.

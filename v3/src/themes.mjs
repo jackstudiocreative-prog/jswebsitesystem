@@ -141,7 +141,9 @@ async function pageHtml(db,content,slug,cloud){
   const r=await renderPage(db,slug==='_frame'?'home':slug,{...t,title:page.title,content:page.content},opts);out[part]=r.html;
   const ids=new Set(r.scripts.map(s=>s.id));scripts.push(...t.order.filter(id=>ids.has(id)).map(id=>`${t.sections[id].type}:${id}`));
  }
- return {slug,title:page.title,header:out.header,html:out.main,footer:out.footer,scripts};
+ const st=content.settings??{};
+ return {slug,title:page.title,header:out.header,html:out.main,footer:out.footer,scripts,
+  store:{mode:st.store_mode??'shop',buy_label:st.buy_label||'Buy at Jack Studio Club',buy_link:st.buy_link||'https://club.jackstudio.com.my/'}};
 }
 export async function publicThemePage(db,slug){
  if(!SITE_PAGES.includes(slug)&&slug!=='_frame')throw new HttpError(404,'Page not found');

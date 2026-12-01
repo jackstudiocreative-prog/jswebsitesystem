@@ -28,7 +28,12 @@ export const THEME_SETTINGS=[
  choice('heading_font','Heading font',[['bebas','Bebas Neue'],['inter','Inter'],['georgia','Georgia']]),
  choice('body_font','Body font',[['inter','Inter'],['georgia','Georgia'],['system','System font']]),
  text('home_seo_title','Home page SEO title',70),
- area('home_seo_description','Home page SEO description',160)
+ area('home_seo_description','Home page SEO description',160),
+ // Store mode: "showcase" turns the storefront into a marketing site. The bag, checkout, order pages and
+ // shipping/refund policy links are hidden, and product pages link to the buy link instead (JS Membership).
+ choice('store_mode','Store mode',[['shop','Online shop (bag and checkout)'],['showcase','Showcase only (buy at Jack Studio Club)']]),
+ text('buy_label','Buy button label (showcase)',40,{default:'Buy at Jack Studio Club'}),
+ link('buy_link','Buy button link (showcase)')
 ];
 
 // Section types that belong to a theme. `group` decides where a type may be placed.
@@ -201,5 +206,10 @@ export const PRESETS=Object.freeze({
    contact_heading:'Company Details',email:'sales.jackstudio@gmail.com',company:'Jack Studio Marketing Sdn Bhd (1303213-T)',address:'3060, Persiaran Raja Muda Musa,\nKampung Raja Uda,\n42000 Pelabuhan Klang,\nSelangor',
    instagram:'https://www.instagram.com/jackstudio.leathergoods',youtube:'https://youtube.com/@jackstudioleathershop',tiktok:'https://www.tiktok.com/@jackstudio_official',
    newsletter_label:'Sign Up for More Offers',newsletter_placeholder:'Your email address',copyright:'© 2026 Jack Studio. All rights reserved.'})]
- })}
+ })},
+ // Same design, marketing only: purchases, member points and discounts happen in JS Membership.
+ 'jack-studio-2026-showcase':{label:'Jack Studio 2026 — Showcase',description:'The jackstudio.com.my design as a marketing site: no bag or checkout; product pages link to Jack Studio Club for purchases.',build:()=>{
+  const t=PRESETS['jack-studio-2026'].build();
+  return {...t,settings:{...t.settings,store_mode:'showcase',buy_label:'Buy at Jack Studio Club',buy_link:'https://club.jackstudio.com.my/'}};
+ }}
 });
